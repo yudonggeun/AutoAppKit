@@ -10,44 +10,63 @@ import SwiftData
 
 struct ContentView: View {
     @Environment(\.modelContext) private var modelContext
-    @Query private var items: [Item]
+    @Query(sort: \Project.createdAt, order: .reverse) private var projects: [Project]
 
     var body: some View {
         NavigationSplitView {
             List {
-                ForEach(items) { item in
+                ForEach(projects) { project in
                     NavigationLink {
-                        Text("Item at \(item.timestamp, format: Date.FormatStyle(date: .numeric, time: .standard))")
+                        ProjectDetailView(project: project)
                     } label: {
-                        Text(item.timestamp, format: Date.FormatStyle(date: .numeric, time: .standard))
+                        VStack(alignment: .leading) {
+                            Text(project.name)
+                                .font(.headline)
+                            Text("Created \(project.createdAt, format: .relative(presentation: .named))")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 4)
                     }
                 }
-                .onDelete(perform: deleteItems)
+                .onDelete(perform: deleteProjects)
             }
-            .navigationSplitViewColumnWidth(min: 180, ideal: 200)
+            .navigationTitle("App Builder")
+            .navigationSplitViewColumnWidth(min: 200, ideal: 250)
             .toolbar {
                 ToolbarItem {
-                    Button(action: addItem) {
-                        Label("Add Item", systemImage: "plus")
+                    Button(action: addProject) {
+                        Label("New Project", systemImage: "plus")
                     }
                 }
             }
         } detail: {
-            Text("Select an item")
+            VStack(spacing: 20) {
+                Image(systemName: "square.stack.3d.up")
+                    .font(.system(size: 80))
+                    .foregroundStyle(.tertiary)
+                Text("Select a project to start work")
+                    .font(.title2)
+                    .foregroundStyle(.secondary)
+                Button(action: addProject) {
+                    Text("Create New Project")
+                }
+                .buttonStyle(.borderedProminent)
+            }
         }
     }
 
-    private func addItem() {
+    private func addProject() {
         withAnimation {
-            let newItem = Item(timestamp: Date())
-            modelContext.insert(newItem)
+            let newProject = Project(name: "New App Project")
+            modelContext.insert(newProject)
         }
     }
 
-    private func deleteItems(offsets: IndexSet) {
+    private func deleteProjects(offsets: IndexSet) {
         withAnimation {
             for index in offsets {
-                modelContext.delete(items[index])
+                modelContext.delete(projects[index])
             }
         }
     }
@@ -55,5 +74,5 @@ struct ContentView: View {
 
 #Preview {
     ContentView()
-        .modelContainer(for: Item.self, inMemory: true)
+        .modelContainer(for: Project.self, inMemory: true)
 }
