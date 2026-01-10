@@ -36,14 +36,13 @@ struct AIManager {
         recommendedFrame.bgColorHex = "#F0F0F0"
         recommendedFrame.desc = "Auto-generated recommendation for larger device"
         
-        let titleElement = CanvasElement(type: .text, x: 214, y: 100, width: 300, height: 60)
-        titleElement.id = "Recommended-Title"
-        titleElement.desc = "AI suggested main title"
+        let titleElement = TextCanvasElement(x: 214, y: 100, width: 300, height: 60)
+        titleElement.desc = "AI suggested main title (Recommended-Title)"
         titleElement.localizedContent[project.selectedLanguage] = "Smart Recommendation"
         titleElement.fontSize = 24
-        titleElement.fontName = "System-Bold"
+        titleElement.fontName = "System"
         
-        recommendedFrame.elements.append(titleElement)
+        recommendedFrame.textElements.append(titleElement)
         tool.frames.append(recommendedFrame)
     }
 }

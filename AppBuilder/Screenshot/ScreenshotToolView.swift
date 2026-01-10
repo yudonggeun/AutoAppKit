@@ -9,17 +9,20 @@ import SwiftUI
 import SwiftData
 import UniformTypeIdentifiers
 
+@available(macOS 14, *)
 struct ScreenshotToolView: View {
     @Bindable var tool: ScreenshotToolData
     var project: Project
     @Environment(\.modelContext) private var modelContext
     
-    @State private var selectedFrameId: String?
-    @State private var selectedElementId: String?
+    @State private var toolState = ScreenshotToolState()
     
     @State private var isWaitingForAI = false
     @State private var showAIResult = false
     @State private var aiMessage = ""
+    
+    @State private var selectedExportLanguages: Set<String> = []
+    @State private var showExportOptions = false
     
     var body: some View {
         HStack(spacing: 0) {
@@ -37,9 +40,20 @@ struct ScreenshotToolView: View {
                 }
                 .padding()
                 
-                List(selection: $selectedFrameId) {
+                List(selection: Binding(
+                    get: { toolState.selectedFrames.first ?? toolState.selectedTargets.first?.id },
+                    set: { id in
+                        if let id = id {
+                            if findFrame(in: tool.frames, id: id) != nil {
+                                toolState.selectFrame(id, language: project.selectedLanguage, isGlobal: false)
+                            } else if let element = findElement(in: tool.frames, id: id) {
+                                toolState.selectElement(element, language: project.selectedLanguage, isGlobal: false)
+                            }
+                        }
+                    }
+                )) {
                     ForEach(tool.frames) { frame in
-                        RecursiveLayerView(frame: frame, selection: $selectedFrameId)
+                        RecursiveLayerView(frame: frame)
                     }
                 }
             }
@@ -52,9 +66,34 @@ struct ScreenshotToolView: View {
             VStack(spacing: 0) {
                 // Canvas Toolbar
                 HStack {
-                    Button(action: exportPNG) {
+                    Menu {
+                        Section("Included Languages") {
+                            ForEach(project.supportedLanguages, id: \.self) { lang in
+                                Toggle(isOn: Binding(
+                                    get: { selectedExportLanguages.contains(lang) },
+                                    set: { if $0 { selectedExportLanguages.insert(lang) } else { selectedExportLanguages.remove(lang) } }
+                                )) {
+                                    Text(lang.uppercased())
+                                }
+                            }
+                        }
+                        
+                        Divider()
+                        
+                        Button(action: batchExportPNG) {
+                            Label("Run Batch Export", systemImage: "arrow.down.doc.fill")
+                        }
+                        .disabled(selectedExportLanguages.isEmpty)
+                        
+                        Button(action: exportSinglePNG) {
+                            Label("Export Current Selection", systemImage: "photo")
+                        }
+                        .disabled(!toolState.isFrameSelected)
+                    } label: {
                         Label("Export PNG", systemImage: "photo")
                     }
+                    .menuStyle(.button)
+                    
                     Button(action: exportJSON) {
                         Label("Export JSON", systemImage: "doc.text")
                     }
@@ -71,10 +110,10 @@ struct ScreenshotToolView: View {
                     
                     HStack {
                         Image(systemName: "minus.magnifyingglass")
-                        Slider(value: $tool.zoomScale, in: 0.1...3.0)
+                        Slider(value: $toolState.zoomScale, in: 0.1...3.0)
                             .frame(width: 100)
                         Image(systemName: "plus.magnifyingglass")
-                        Text(String(format: "%.1f", tool.zoomScale))
+                        Text(String(format: "%.1f", toolState.zoomScale))
                             .font(.caption.monospacedDigit())
                     }
                     
@@ -99,7 +138,7 @@ struct ScreenshotToolView: View {
                                 
                                 HStack(spacing: 30) {
                                     ForEach(tool.frames) { frame in
-                                        FrameView(frame: frame, language: lang, zoomScale: $tool.zoomScale, selectedFrameId: $selectedFrameId, selectedElementId: $selectedElementId)
+                                        FrameView(frame: frame, language: lang)
                                     }
                                 }
                                 .padding(.horizontal)
@@ -120,8 +159,12 @@ struct ScreenshotToolView: View {
                     .font(.headline)
                     .padding()
                 
-                if let selection = findSelection() {
-                    InspectorView(selection: selection, project: project, selectedFrameId: $selectedFrameId, selectedElementId: $selectedElementId)
+                if toolState.isFrameSelected {
+                    if let frameId = toolState.selectedFrames.first, let frame = findFrame(in: tool.frames, id: frameId) {
+                        FrameInspector(frame: frame)
+                    }
+                } else if toolState.isElementSelected {
+                    ElementInspector()
                 } else {
                     ContentUnavailableView("No Selection", systemImage: "cursorarrow.click.2", description: Text("Select a frame or element to edit its properties"))
                 }
@@ -129,6 +172,14 @@ struct ScreenshotToolView: View {
             }
             .frame(width: 250)
             .background(Color(.windowBackgroundColor))
+        }
+        .environment(toolState)
+        .environment(project)
+        .environment(tool)
+        .onAppear {
+            toolState.project = project
+            toolState.zoomScale = tool.zoomScale
+            selectedExportLanguages = Set(project.supportedLanguages)
         }
         .alert("AI Recommendation", isPresented: $showAIResult) {
             Button("Apply Suggestions") {
@@ -138,6 +189,17 @@ struct ScreenshotToolView: View {
         } message: {
             Text(aiMessage)
         }
+        .onChange(of: toolState.selectedTargets) { 
+            // When a specific language context is selected via targets, sync the project's selected language
+            if let firstTarget = toolState.selectedTargets.first, 
+               firstTarget.languages.count == 1,
+               let context = firstTarget.languages.first {
+                project.selectedLanguage = context
+            }
+        }
+        .onChange(of: toolState.zoomScale) {
+            tool.zoomScale = toolState.zoomScale
+        }
     }
     
     private func addFrame() {
@@ -146,55 +208,73 @@ struct ScreenshotToolView: View {
         newFrame.x = 0 // Relative position in grid cell
         newFrame.y = 0
         tool.frames.append(newFrame)
-        selectedFrameId = newFrame.id
+        toolState.selectFrame(newFrame.internalId, language: project.selectedLanguage, isGlobal: true)
     }
     
-    private func findSelection() -> SelectionType? {
-        if let frameId = selectedFrameId {
-            // Check if it's a frame
-            if let frame = findFrame(in: tool.frames, id: frameId) {
-                return .frame(frame)
-            }
-            // Check if it's an element (selected from layer list)
-            if let element = findElement(in: tool.frames, id: frameId) {
-                return .element(element)
-            }
-        }
-        if let elementId = selectedElementId {
-            if let element = findElement(in: tool.frames, id: elementId) {
-                return .element(element)
-            }
-        }
-        return nil
-    }
-    
-    private func findFrame(in frames: [FrameData], id: String) -> FrameData? {
+    private func findFrame(in frames: [FrameData], id: UUID) -> FrameData? {
         for frame in frames {
-            if frame.id == id { return frame }
+            if frame.internalId == id { return frame }
             if let child = findFrame(in: frame.subFrames, id: id) { return child }
         }
         return nil
     }
     
-    private func findElement(in frames: [FrameData], id: String) -> CanvasElement? {
+    private func findElement(in frames: [FrameData], id: UUID) -> (any CanvasElementProtocol)? {
         for frame in frames {
-            if let element = frame.elements.first(where: { $0.id == id }) { return element }
+            if let element = frame.allElements.first(where: { $0.internalId == id }) { return element }
             if let child = findElement(in: frame.subFrames, id: id) { return child }
         }
         return nil
     }
     
-    private func exportPNG() {
-        guard let frameId = selectedFrameId,
+    private func exportSinglePNG() {
+        guard let frameId = toolState.selectedFrames.first,
               let frame = findFrame(in: tool.frames, id: frameId) else { return }
         
-        // Hide selection for export
-        let canvasView = FrameView(frame: frame, language: project.selectedLanguage, zoomScale: .constant(1.0), selectedFrameId: .constant(nil), selectedElementId: .constant(nil))
+        // Use current selected language for single export
+        let canvasView = FrameView(frame: frame, language: project.selectedLanguage, zoomScaleOverride: 1.0)
+            .environment(project)
+            .environment(tool)
+            .environment(ScreenshotToolState()) // Clean state for export
             .environment(\.modelContext, modelContext)
         
         ExportManager.exportToPNG(view: canvasView, frame: .init(x: 0, y: 0, width: frame.width, height: frame.height)) { data in
             guard let data = data else { return }
-            saveToFile(data: data, filename: "\(frame.name).png", allowedTypes: ["png"])
+            saveToFile(data: data, filename: "\(frame.name)_\(project.selectedLanguage).png", allowedTypes: ["png"])
+        }
+    }
+    
+    private func batchExportPNG() {
+        let openPanel = NSOpenPanel()
+        openPanel.canChooseFiles = false
+        openPanel.canChooseDirectories = true
+        openPanel.allowsMultipleSelection = false
+        openPanel.canCreateDirectories = true
+        openPanel.title = "Select Destination Folder for Batch Export"
+        openPanel.prompt = "Export"
+        
+        openPanel.begin { result in
+            if result == .OK, let rootURL = openPanel.url {
+                for lang in selectedExportLanguages {
+                    let langFolderURL = rootURL.appendingPathComponent(lang)
+                    try? FileManager.default.createDirectory(at: langFolderURL, withIntermediateDirectories: true)
+                    
+                    for frame in tool.frames {
+                        let canvasView = FrameView(frame: frame, language: lang, zoomScaleOverride: 1.0)
+                            .environment(project)
+                            .environment(tool)
+                            .environment(ScreenshotToolState()) // Clean state for export
+                            .environment(\.modelContext, modelContext)
+                        
+                        ExportManager.exportToPNG(view: canvasView, frame: .init(x: 0, y: 0, width: frame.width, height: frame.height)) { data in
+                            if let data = data {
+                                let fileURL = langFolderURL.appendingPathComponent("\(frame.name).png")
+                                try? data.write(to: fileURL)
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
     
@@ -231,15 +311,9 @@ struct ScreenshotToolView: View {
         }
     }
     
-    private func utType(for extension: String) -> UTType? {
+    private func utType(for `extension`: String) -> UTType? {
         if `extension` == "png" { return .png }
         if `extension` == "json" { return .json }
         return nil
     }
-}
-
-
-enum SelectionType {
-    case frame(FrameData)
-    case element(CanvasElement)
 }

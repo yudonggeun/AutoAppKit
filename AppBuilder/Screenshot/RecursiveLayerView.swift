@@ -7,16 +7,17 @@
 
 import SwiftUI
 
+@available(macOS 14, *)
 struct RecursiveLayerView: View {
     var frame: FrameData
-    @Binding var selection: String?
+    @Environment(ScreenshotToolState.self) private var toolState
     
     var body: some View {
         DisclosureGroup(isExpanded: .constant(true)) {
             ForEach(frame.subFrames) { subFrame in
-                RecursiveLayerView(frame: subFrame, selection: $selection)
+                RecursiveLayerView(frame: subFrame)
             }
-            ForEach(frame.elements) { element in
+            ForEach(frame.allElements, id: \.internalId) { element in
                 Label {
                     Text(element.desc ?? (element.type == ElementType.text.rawValue ? "Text" : "Image"))
                         .font(.subheadline)
@@ -24,11 +25,11 @@ struct RecursiveLayerView: View {
                     Image(systemName: element.type == ElementType.text.rawValue ? "textformat" : "photo")
                         .foregroundStyle(element.type == ElementType.text.rawValue ? .blue : .green)
                 }
-                .tag(element.id)
+                .tag(element.internalId)
             }
         } label: {
             Label(frame.name, systemImage: "square")
-                .tag(frame.id)
+                .tag(frame.internalId)
         }
     }
 }

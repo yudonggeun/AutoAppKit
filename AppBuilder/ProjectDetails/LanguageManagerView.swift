@@ -50,14 +50,30 @@ struct LanguageManagerView: View {
                 .padding()
             
             List {
+                Section("Base Language") {
+                    Picker("Base Language", selection: $project.baseLanguage) {
+                        ForEach(project.supportedLanguages, id: \.self) { lang in
+                            let name = commonLanguages.first(where: { $0.id == lang })?.name ?? lang.uppercased()
+                            Text("\(name) (\(lang.uppercased()))").tag(lang)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    Text("This language will be used as a fallback if content is missing for other languages.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                
                 Section("Supported Languages") {
                     ForEach(project.supportedLanguages, id: \.self) { lang in
                         let name = commonLanguages.first(where: { $0.id == lang })?.name ?? lang.uppercased()
                         HStack {
                             Text(name)
                             Text("(\(lang.uppercased()))").font(.caption).foregroundColor(.secondary)
+                            if project.baseLanguage == lang {
+                                Text("Base").font(.caption2.bold()).padding(.horizontal, 4).padding(.vertical, 2).background(Color.blue).foregroundColor(.white).cornerRadius(4)
+                            }
                             Spacer()
-                            if project.supportedLanguages.count > 1 {
+                            if project.supportedLanguages.count > 1 && project.baseLanguage != lang {
                                 Button(role: .destructive) {
                                     deleteLanguage(lang)
                                 } label: {

@@ -45,10 +45,10 @@ struct ExportManager {
     
     private static func encodeFrame(_ frame: FrameData, project: Project) -> FrameExport {
         let children: [ExportItem] = frame.subFrames.map { .frame(encodeFrame($0, project: project)) } +
-                                     frame.elements.map { .element(encodeElement($0, project: project)) }
+                                     frame.allElements.map { .element(encodeElement($0, project: project)) }
         
         return FrameExport(
-            id: frame.id,
+            id: frame.internalId.uuidString,
             type: "frame",
             description: frame.desc,
             name: frame.name,
@@ -58,14 +58,28 @@ struct ExportManager {
         )
     }
     
-    private static func encodeElement(_ element: CanvasElement, project: Project) -> ElementExport {
+    private static func encodeElement(_ element: any CanvasElementProtocol, project: Project) -> ElementExport {
+        var content: [String: String] = [:]
+        var font: String? = nil
+        var size: Double? = nil
+        var color: String? = nil
+        
+        if let text = element as? TextCanvasElement {
+            content = text.localizedContent
+            font = text.fontName
+            size = text.fontSize
+            color = text.fontColorHex
+        } else if let img = element as? ImageCanvasElement {
+            content = img.localizedImageAssetPaths
+        }
+        
         return ElementExport(
-            id: element.id,
+            id: element.internalId.uuidString,
             type: element.type,
             description: element.desc,
             frame: .init(x: element.x, y: element.y, width: element.width, height: element.height),
-            content: element.localizedContent,
-            style: .init(font: element.fontName, size: element.fontSize, color: element.fontColorHex)
+            content: content,
+            style: .init(font: font, size: size, color: color)
         )
     }
 }

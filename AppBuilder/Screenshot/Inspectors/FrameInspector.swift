@@ -11,9 +11,7 @@ import SwiftData
 struct FrameInspector: View {
     @Environment(\.modelContext) private var modelContext
     @Bindable var frame: FrameData
-    var project: Project
-    @Binding var selectedFrameId: String?
-    @Binding var selectedElementId: String?
+    @Environment(Project.self) private var project
     @State private var isUniformPadding = true
     @State private var showingDeleteConfirmation = false
     
@@ -41,6 +39,14 @@ struct FrameInspector: View {
                     Spacer()
                     Toggle("Clips to Bounds", isOn: Binding<Bool>(get: { frame.clipsToBounds }, set: { frame.clipsToBounds = $0 }))
                         .labelsHidden()
+                }
+                
+                HStack {
+                    Text("Corner Radius")
+                    Slider(value: $frame.cornerRadius, in: 0...100)
+                    TextField("", value: $frame.cornerRadius, format: .number)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 40)
                 }
                 
                 VStack(alignment: .leading, spacing: 8) {
@@ -214,30 +220,30 @@ struct FrameInspector: View {
     
     private func deleteFrame() {
         showingDeleteConfirmation = false
-        selectedFrameId = nil
-        selectedElementId = nil
         
         // If it's a subframe, we need to remove it from parent
         if let parent = frame.parentFrame {
-            parent.subFrames.removeAll { $0.id == frame.id }
+            parent.subFrames.removeAll { $0.internalId == frame.internalId }
         } else if let tool = frame.toolData {
-            tool.frames.removeAll { $0.id == frame.id }
+            tool.frames.removeAll { $0.internalId == frame.internalId }
         }
         modelContext.delete(frame)
     }
     
     private func addTextElement(to frame: FrameData) {
-        let element = CanvasElement(type: .text, x: 20, y: 20, width: 200, height: 50)
-        element.desc = "Text Element \(frame.elements.count + 1)"
+        let element = TextCanvasElement(x: 20, y: 20, width: 200, height: 50)
+        element.zIndex = frame.allElements.count
+        element.desc = "Text Element \(frame.allElements.count + 1)"
         element.localizedContent[project.selectedLanguage] = "New Text"
-        frame.elements.append(element)
+        frame.textElements.append(element)
     }
     
     private func addImageElement(to frame: FrameData) {
-        let element = CanvasElement(type: .image, x: 20, y: 20, width: 100, height: 100)
+        let element = ImageCanvasElement(x: 20, y: 20, width: 100, height: 100)
+        element.zIndex = frame.allElements.count
         element.imageAssetPath = "photo"
-        element.desc = "Image Element \(frame.elements.count + 1)"
-        frame.elements.append(element)
+        element.desc = "Image Element \(frame.allElements.count + 1)"
+        frame.imageElements.append(element)
     }
     
     private func addSubFrame(to frame: FrameData) {

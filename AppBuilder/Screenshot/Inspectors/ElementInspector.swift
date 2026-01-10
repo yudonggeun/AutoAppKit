@@ -9,196 +9,169 @@ import SwiftUI
 import SwiftData
 import UniformTypeIdentifiers
 
+@available(macOS 14, *)
 struct ElementInspector: View {
     @Environment(\.modelContext) private var modelContext
-    @Bindable var element: CanvasElement
-    var project: Project
-    @Binding var selectedFrameId: String?
-    @Binding var selectedElementId: String?
+    @Environment(ScreenshotToolState.self) private var toolState
+    @Environment(Project.self) private var project
     @State private var showingDeleteConfirmation = false
     @State private var isImportingImage = false
-    @State private var fontSearchText = ""
-    
-    private var systemFonts: [String] {
-        NSFontManager.shared.availableFontFamilies.sorted()
-    }
     
     var body: some View {
         Group {
-            Section("Element properties") {
-                TextField("Description", text: .init(get: { element.desc ?? "" }, set: { element.desc = $0 }))
-                
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text("Dimensions")
-                        Spacer()
-                        if element.type == ElementType.text.rawValue {
-                            Button(action: {
-                                if element.width == 0 && element.height == 0 {
-                                    element.width = element.storedWidth
-                                    element.height = element.storedHeight
-                                } else {
-                                    element.storedWidth = element.width
-                                    element.storedHeight = element.height
-                                    element.width = 0
-                                    element.height = 0
-                                }
-                            }) {
-                                Text(element.width == 0 && element.height == 0 ? "Manual Size" : "Fit Content")
-                                    .font(.caption)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(Color.blue)
-                                    .foregroundColor(.white)
-                                    .cornerRadius(4)
-                            }
-                        }
-                    }
+            if let firstTarget = toolState.selectedTargets.first {
+                Section("Element properties (\(toolState.selectedTargets.count) selected)") {
+                    TextField("Description", text: .init(
+                        get: { firstTarget.element.desc ?? "" },
+                        set: { val in for t in toolState.selectedTargets { t.element.desc = val } }
+                    ))
                     
-                    if element.width != 0 || element.height != 0 {
-                        HStack {
-                            Text("Width")
-                            Spacer()
-                            TextField("W", value: widthBinding, format: .number)
-                                .textFieldStyle(.roundedBorder)
-                                .frame(width: 60)
-                        }
-                        HStack {
-                            Text("Height")
-                            Spacer()
-                            TextField("H", value: heightBinding, format: .number)
-                                .textFieldStyle(.roundedBorder)
-                                .frame(width: 60)
-                        }
-                        
-                        if element.type == ElementType.image.rawValue {
-                            Toggle("Lock Aspect Ratio", isOn: $element.isRatioLocked)
-                                .font(.caption)
-                        }
-                    } else {
-                        Text("Auto-sizing enabled (Fit Content)")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                            .italic()
-                    }
-                }
-            }
-            
-            if element.type == ElementType.text.rawValue {
-                Section("Text Content (\(project.selectedLanguage.uppercased()))") {
-                    TextEditor(text: .init(get: { element.localizedContent[project.selectedLanguage] ?? "" }, set: { element.localizedContent[project.selectedLanguage] = $0 }))
-                        .frame(height: 80)
-                        .border(Color.gray.opacity(0.2))
-                }
-                
-                Section("Typography") {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Font Family")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        Picker("Font", selection: .init(get: { element.fontName ?? "System" }, set: { element.fontName = $0 })) {
-                            Text("System").tag("System")
-                            ForEach(systemFonts, id: \.self) { font in
-                                Text(font).tag(font)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                    }
-                    
-                    HStack {
-                        Text("Size")
-                        Spacer()
-                        TextField("Size", value: Binding<Double>(get: { element.fontSize ?? 16 }, set: { element.fontSize = $0 }), format: .number)
-                            .frame(width: 50)
-                    }
-                    
-                    BackgroundStylePicker(
-                        styleType: $element.fontStyleType,
-                        solidColorHex: $element.fontColorHex,
-                        stops: $element.fontGradientStops
-                    )
-                }
-            } else if element.type == ElementType.image.rawValue {
-                Section("Image Source") {
                     VStack(alignment: .leading, spacing: 8) {
-                        Button(action: { isImportingImage = true }) {
-                            Label("Import External Image", systemImage: "square.and.arrow.down")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        
-                        if element.imageData != nil {
-                            Text("External image loaded")
-                                .font(.caption)
-                                .foregroundColor(.green)
-                            
-                            Button("Clear External Image") {
-                                element.imageData = nil
-                                element.imageAspectRatio = nil
+                        HStack {
+                            Text("Dimensions")
+                            Spacer()
+                            if firstTarget.element is TextCanvasElement {
+                                Button(action: { toggleAutoSizing() }) {
+                                    Text(toolState.selectedTargets.contains(where: { $0.element.width == 0 }) ? "Manual Size" : "Fit Content")
+                                        .font(.caption)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(Color.blue)
+                                        .foregroundColor(.white)
+                                        .cornerRadius(4)
+                                }
                             }
-                            .font(.caption)
-                            .foregroundColor(.red)
-                        } else {
-                            TextField("SF Symbol Name", text: .init(get: { element.imageAssetPath ?? "photo" }, set: { element.imageAssetPath = $0 }))
                         }
                         
-                        Button(action: { generateAIImage() }) {
-                            Label("Request AI Image", systemImage: "sparkles.rectangle.stack")
-                                .frame(maxWidth: .infinity)
+                        if firstTarget.element.width != 0 || firstTarget.element.height != 0 {
+                            HStack {
+                                Text("Width")
+                                Spacer()
+                                TextField("W", value: widthBinding, format: .number)
+                                    .textFieldStyle(.roundedBorder)
+                                    .frame(width: 60)
+                            }
+                            HStack {
+                                Text("Height")
+                                Spacer()
+                                TextField("H", value: heightBinding, format: .number)
+                                    .textFieldStyle(.roundedBorder)
+                                    .frame(width: 60)
+                            }
+                            
+                            if let img = firstTarget.element as? ImageCanvasElement {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Toggle("Lock Aspect Ratio", isOn: .init(
+                                        get: { img.isRatioLocked },
+                                        set: { val in for t in toolState.selectedTargets { (t.element as? ImageCanvasElement)?.isRatioLocked = val } }
+                                    ))
+                                    .font(.caption)
+                                    
+                                    HStack {
+                                        Text("Corner Radius")
+                                            .font(.caption)
+                                        Slider(value: .init(
+                                            get: { img.cornerRadius },
+                                            set: { val in for t in toolState.selectedTargets { (t.element as? ImageCanvasElement)?.cornerRadius = val } }
+                                        ), in: 0...100)
+                                        TextField("", value: .init(
+                                            get: { img.cornerRadius },
+                                            set: { val in for t in toolState.selectedTargets { (t.element as? ImageCanvasElement)?.cornerRadius = val } }
+                                        ), format: .number)
+                                            .textFieldStyle(.roundedBorder)
+                                            .frame(width: 40)
+                                    }
+                                }
+                            }
+                        } else {
+                            Text("Auto-sizing enabled (Fit Content)")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                                .italic()
                         }
-                        .buttonStyle(.bordered)
                     }
                 }
-                .fileImporter(isPresented: $isImportingImage, allowedContentTypes: [.image]) { result in
-                    handleImageImport(result)
+                
+                // Polymorphic Inspectors
+                if firstTarget.element is TextCanvasElement {
+                    TextElementInspector()
+                } else if firstTarget.element is ImageCanvasElement {
+                    ImageElementInspector(
+                        isImportingImage: $isImportingImage,
+                        generateAIImage: { generateAIImage() },
+                        handleImageImport: { result in handleImageImport(result) }
+                    )
+                    .fileImporter(isPresented: $isImportingImage, allowedContentTypes: [.image]) { result in
+                        handleImageImport(result)
+                    }
                 }
-            }
-            
-            Section("Actions") {
-                Button(role: .destructive, action: { showingDeleteConfirmation = true }) {
-                    Label("Delete Element", systemImage: "trash")
+                
+                Section("Actions") {
+                    Button(role: .destructive, action: { showingDeleteConfirmation = true }) {
+                        Label("Delete Selected", systemImage: "trash")
+                    }
+                    .foregroundColor(.red)
                 }
-                .foregroundColor(.red)
             }
         }
-        .confirmationDialog("Delete Element?", isPresented: $showingDeleteConfirmation) {
-            Button("Delete", role: .destructive) {
-                deleteElement()
-            }
+        .confirmationDialog("Delete Elements?", isPresented: $showingDeleteConfirmation) {
+            Button("Delete", role: .destructive) { deleteSelected() }
             Button("Cancel", role: .cancel) { }
         } message: {
-            Text("Are you sure you want to delete this element? This action cannot be undone.")
+            Text("Are you sure you want to delete the selected elements? This action cannot be undone.")
         }
     }
     
+    // Selection-aware bindings
     private var widthBinding: Binding<Double> {
         Binding(
-            get: { element.width },
-            set: { newValue in
-                if element.isRatioLocked, let ratio = element.imageAspectRatio, ratio > 0 {
-                    element.width = newValue
-                    element.height = newValue / ratio
-                } else {
-                    element.width = newValue
+            get: { toolState.selectedTargets.first?.element.width ?? 0 },
+            set: { val in
+                for t in toolState.selectedTargets {
+                    let elem = t.element
+                    if let img = elem as? ImageCanvasElement, img.isRatioLocked, let ratio = img.imageAspectRatio, ratio > 0 {
+                        img.width = val
+                        img.height = val / ratio
+                    } else {
+                        elem.width = val
+                    }
+                    elem.storedWidth = elem.width
                 }
-                element.storedWidth = element.width
             }
         )
     }
     
     private var heightBinding: Binding<Double> {
         Binding(
-            get: { element.height },
-            set: { newValue in
-                if element.isRatioLocked, let ratio = element.imageAspectRatio, ratio > 0 {
-                    element.height = newValue
-                    element.width = newValue * ratio
-                } else {
-                    element.height = newValue
+            get: { toolState.selectedTargets.first?.element.height ?? 0 },
+            set: { val in
+                for t in toolState.selectedTargets {
+                    let elem = t.element
+                    if let img = elem as? ImageCanvasElement, img.isRatioLocked, let ratio = img.imageAspectRatio, ratio > 0 {
+                        img.height = val
+                        img.width = val * ratio
+                    } else {
+                        elem.height = val
+                    }
+                    elem.storedHeight = elem.height
                 }
-                element.storedHeight = element.height
             }
         )
+    }
+    
+    private func toggleAutoSizing() {
+        for t in toolState.selectedTargets {
+            let elem = t.element
+            if elem.width == 0 && elem.height == 0 {
+                elem.width = elem.storedWidth
+                elem.height = elem.storedHeight
+            } else {
+                elem.storedWidth = elem.width
+                elem.storedHeight = elem.height
+                elem.width = 0
+                elem.height = 0
+            }
+        }
     }
     
     private func handleImageImport(_ result: Result<URL, Error>) {
@@ -208,37 +181,55 @@ struct ElementInspector: View {
             defer { url.stopAccessingSecurityScopedResource() }
             
             if let data = try? Data(contentsOf: url), let image = NSImage(data: data) {
-                element.imageData = data
-                let width = image.size.width
-                let height = image.size.height
-                element.imageAspectRatio = height > 0 ? width / height : 1.0
-                element.width = width / 2 // Default to half size for UI
-                element.height = (height > 0 ? (element.width / (width / height)) : height)
-                element.storedWidth = element.width
-                element.storedHeight = element.height
-                element.desc = url.lastPathComponent
+                let lang = project.selectedLanguage
+                for t in toolState.selectedTargets {
+                    if let img = t.element as? ImageCanvasElement {
+                        for targetLang in t.languages {
+                            img.localizedImageData[targetLang] = data
+                        }
+                        let width = image.size.width
+                        let height = image.size.height
+                        img.imageAspectRatio = height > 0 ? width / height : 1.0
+                        img.width = width / 2
+                        img.height = (height > 0 ? (img.width / (width / height)) : height)
+                        img.storedWidth = img.width
+                        img.storedHeight = img.height
+                        img.desc = url.lastPathComponent
+                    }
+                }
             }
         case .failure(let error):
             print("Import failed: \(error.localizedDescription)")
         }
     }
     
-    private func deleteElement() {
+    private func deleteSelected() {
         showingDeleteConfirmation = false
-        selectedElementId = nil
-        selectedFrameId = nil
-        
-        if let frame = element.frameData {
-            frame.elements.removeAll { $0.id == element.id }
+        for t in toolState.selectedTargets {
+            if let frame = t.element.frameData {
+                if let textElem = t.element as? TextCanvasElement {
+                    frame.textElements.removeAll { $0.internalId == textElem.internalId }
+                } else if let imageElem = t.element as? ImageCanvasElement {
+                    frame.imageElements.removeAll { $0.internalId == imageElem.internalId }
+                }
+            }
+            if let model = t.element as? any PersistentModel {
+                modelContext.delete(model)
+            }
         }
-        modelContext.delete(element)
+        toolState.clearSelection()
     }
     
     private func generateAIImage() {
         let symbols = ["sun.max.fill", "moon.stars.fill", "cloud.rain.fill", "bolt.fill", "leaf.fill"]
-        element.imageAssetPath = symbols.randomElement()
-        element.desc = "AI Generated Image"
-        element.imageData = nil
-        element.imageAspectRatio = nil
+        let symbol = symbols.randomElement()
+        for t in toolState.selectedTargets {
+            if let img = t.element as? ImageCanvasElement {
+                img.imageAssetPath = symbol
+                img.desc = "AI Generated"
+                img.imageData = nil
+                img.imageAspectRatio = nil
+            }
+        }
     }
 }

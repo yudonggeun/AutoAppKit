@@ -12,7 +12,7 @@ struct ProjectDetailView: View {
     @Bindable var project: Project
     @Environment(\.modelContext) private var modelContext
     
-    @State private var selectedToolId: String?
+    @State private var selectedToolId: AnyHashable?
     
     var body: some View {
         NavigationStack {
@@ -22,7 +22,7 @@ struct ProjectDetailView: View {
                         .tabItem {
                             Label(tool.title, systemImage: "macwindow")
                         }
-                        .tag(tool.id)
+                        .tag(tool.internalId as AnyHashable)
                 }
                 
                 // Placeholder for adding new tools
@@ -50,7 +50,7 @@ struct ProjectDetailView: View {
     private func addScreenshotTool() {
         let newTool = ScreenshotToolData(title: "Screenshot Tool \(project.screenshotTools.count + 1)")
         project.screenshotTools.append(newTool)
-        selectedToolId = newTool.id
+        selectedToolId = newTool.internalId
     }
 }
 

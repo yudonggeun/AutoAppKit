@@ -32,7 +32,7 @@ struct BackgroundStylePicker: View {
                         .font(.caption)
                         .foregroundColor(.secondary)
                     
-                    ForEach(stops.sorted(by: { $0.offset < $1.offset })) { stop in
+                    ForEach(stops.sorted(by: { $0.offset < $1.offset }), id: \.internalId) { stop in
                         HStack(spacing: 8) {
                             ColorPicker("", selection: Binding(
                                 get: { Color(hex: stop.colorHex) },
@@ -78,7 +78,7 @@ struct BackgroundStylePicker: View {
     }
     
     private func removeStop(_ stop: GradientStop) {
-        stops.removeAll { $0.id == stop.id }
+        stops.removeAll { $0.internalId == stop.internalId }
         modelContext.delete(stop)
     }
 }

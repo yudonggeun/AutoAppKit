@@ -15,7 +15,9 @@ struct AppBuilderApp: App {
             Project.self,
             ScreenshotToolData.self,
             FrameData.self,
-            CanvasElement.self,
+            TextCanvasElement.self,
+            ImageCanvasElement.self,
+            GradientStop.self,
         ])
         let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
 

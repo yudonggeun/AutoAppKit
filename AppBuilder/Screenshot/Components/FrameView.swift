@@ -7,13 +7,21 @@
 
 import SwiftUI
 
+@available(macOS 14, *)
 struct FrameView: View {
     @Bindable var frame: FrameData
     var language: String
-    @Binding var zoomScale: Double
-    @Binding var selectedFrameId: String?
-    @Binding var selectedElementId: String?
+    
+    @Environment(Project.self) private var project
+    @Environment(ScreenshotToolData.self) private var tool
+    @Environment(ScreenshotToolState.self) private var toolState
+    
     var isTopLevel: Bool = true
+    var zoomScaleOverride: Double? = nil
+    
+    private var effectiveZoomScale: Double {
+        zoomScaleOverride ?? toolState.zoomScale
+    }
     
     @State private var gestureScale: CGFloat = 1.0
     
@@ -22,18 +30,21 @@ struct FrameView: View {
             Text(frame.name)
                 .font(.caption)
                 .padding(.horizontal, 6)
-                .background(selectedFrameId == frame.id ? Color.blue : Color.gray.opacity(0.5))
+                .background(toolState.isSelected(frameId: frame.internalId, language: language) ? Color.blue : Color.gray.opacity(0.5))
                 .cornerRadius(4)
                 .foregroundColor(.white)
                 .scaleEffect(1.0)
             
             ZStack(alignment: .topLeading) {
                 // Background
-                Rectangle()
+                RoundedRectangle(cornerRadius: frame.cornerRadius)
                     .fill(backgroundStyle)
                     .frame(width: frame.width == 0 ? nil : frame.width, 
                            height: frame.height == 0 ? nil : frame.height)
-                    .border(selectedFrameId == frame.id ? Color.blue : Color.gray.opacity(0.2), width: selectedFrameId == frame.id ? 2 : 1)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: frame.cornerRadius)
+                            .strokeBorder(toolState.isSelected(frameId: frame.internalId, language: language) ? Color.blue : Color.gray.opacity(0.2), lineWidth: toolState.selectedFrames.contains(frame.internalId) ? 2 : 1)
+                    )
                 
                 // Content with Native SwiftUI Layouts
                 Group {
@@ -68,16 +79,18 @@ struct FrameView: View {
                        height: frame.height == 0 ? nil : frame.height)
             }
             .if(isTopLevel) { 
-                $0.scaleEffect(zoomScale * gestureScale, anchor: .topLeading)
-                  .frame(width: frame.width == 0 ? nil : frame.width * (zoomScale * gestureScale),
-                         height: frame.height == 0 ? nil : frame.height * (zoomScale * gestureScale),
+                $0.scaleEffect(effectiveZoomScale * gestureScale, anchor: .topLeading)
+                  .frame(width: frame.width == 0 ? nil : frame.width * (effectiveZoomScale * gestureScale),
+                         height: frame.height == 0 ? nil : frame.height * (effectiveZoomScale * gestureScale),
                          alignment: .topLeading)
             }
-            .if(frame.clipsToBounds) { $0.clipped() }
+            .if(frame.clipsToBounds) { $0.clipShape(RoundedRectangle(cornerRadius: frame.cornerRadius)) }
             .contentShape(Rectangle())
-            .onTapGesture {
-                selectedFrameId = frame.id
-                selectedElementId = nil
+            .onTapGesture(count: 2) {
+                toolState.selectFrame(frame.internalId, language: language, isGlobal: true)
+            }
+            .onTapGesture(count: 1) {
+                toolState.selectFrame(frame.internalId, language: language, isGlobal: false)
             }
             .gesture(
                 MagnificationGesture()
@@ -85,7 +98,7 @@ struct FrameView: View {
                         gestureScale = value
                     }
                     .onEnded { value in
-                        zoomScale *= value
+                        toolState.zoomScale *= value
                         gestureScale = 1.0
                     }
             )
@@ -102,12 +115,12 @@ struct FrameView: View {
     @ViewBuilder
     private var contentLayers: some View {
         ForEach(frame.subFrames) { subFrame in
-            FrameView(frame: subFrame, language: language, zoomScale: $zoomScale, selectedFrameId: $selectedFrameId, selectedElementId: $selectedElementId, isTopLevel: false)
+            FrameView(frame: subFrame, language: language, isTopLevel: false)
                 .offset(x: frame.layoutType == LayoutType.freeFlow.rawValue ? subFrame.x : 0,
                         y: frame.layoutType == LayoutType.freeFlow.rawValue ? subFrame.y : 0)
         }
-        ForEach(frame.elements) { element in
-            CanvasElementView(element: element, language: language, selectedElementId: $selectedElementId, canDrag: frame.layoutType == LayoutType.freeFlow.rawValue)
+        ForEach(frame.allElements, id: \.internalId) { element in
+            CanvasElementView(element: element, language: language, canDrag: frame.layoutType == LayoutType.freeFlow.rawValue)
                 .offset(x: frame.layoutType == LayoutType.freeFlow.rawValue ? element.x : 0,
                         y: frame.layoutType == LayoutType.freeFlow.rawValue ? element.y : 0)
         }
