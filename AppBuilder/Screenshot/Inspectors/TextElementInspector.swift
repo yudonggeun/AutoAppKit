@@ -22,9 +22,7 @@ struct TextElementInspector: View {
                     TextEditor(text: .init(get: { first.localizedContent[lang] ?? "" }, set: { val in
                         for target in targets {
                             if let textElem = target.element as? TextCanvasElement {
-                                for targetLang in target.languages {
-                                    textElem.localizedContent[targetLang] = val
-                                }
+                                textElem.localizedContent[lang] = val
                             }
                         }
                     }))

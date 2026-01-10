@@ -23,6 +23,7 @@ struct ScreenshotToolView: View {
     
     @State private var selectedExportLanguages: Set<String> = []
     @State private var showExportOptions = false
+    @State private var canvasGestureScale: CGFloat = 1.0
     
     var body: some View {
         HStack(spacing: 0) {
@@ -146,8 +147,20 @@ struct ScreenshotToolView: View {
                             Divider().padding(.vertical)
                         }
                     }
+                    .scaleEffect(canvasGestureScale)
                     .padding()
                 }
+                .highPriorityGesture(
+                    MagnificationGesture()
+                        .onChanged { value in
+                            canvasGestureScale = value
+                        }
+                        .onEnded { value in
+                            let newScale = toolState.zoomScale * value
+                            toolState.zoomScale = min(max(newScale, 0.1), 3.0)
+                            canvasGestureScale = 1.0
+                        }
+                )
             }
             .background(Color(.controlBackgroundColor))
             
@@ -200,6 +213,15 @@ struct ScreenshotToolView: View {
         .onChange(of: toolState.zoomScale) {
             tool.zoomScale = toolState.zoomScale
         }
+        .background(
+            Group {
+                Button("") { bringSelectionToFront() }
+                    .keyboardShortcut("]", modifiers: [.command])
+                Button("") { sendSelectionToBack() }
+                    .keyboardShortcut("[", modifiers: [.command])
+            }
+            .opacity(0)
+        )
     }
     
     private func addFrame() {
@@ -232,7 +254,7 @@ struct ScreenshotToolView: View {
               let frame = findFrame(in: tool.frames, id: frameId) else { return }
         
         // Use current selected language for single export
-        let canvasView = FrameView(frame: frame, language: project.selectedLanguage, zoomScaleOverride: 1.0)
+        let canvasView = FrameView(frame: frame, language: project.selectedLanguage, zoomScaleOverride: 1.0, isExporting: true)
             .environment(project)
             .environment(tool)
             .environment(ScreenshotToolState()) // Clean state for export
@@ -260,7 +282,7 @@ struct ScreenshotToolView: View {
                     try? FileManager.default.createDirectory(at: langFolderURL, withIntermediateDirectories: true)
                     
                     for frame in tool.frames {
-                        let canvasView = FrameView(frame: frame, language: lang, zoomScaleOverride: 1.0)
+                        let canvasView = FrameView(frame: frame, language: lang, zoomScaleOverride: 1.0, isExporting: true)
                             .environment(project)
                             .environment(tool)
                             .environment(ScreenshotToolState()) // Clean state for export
@@ -275,6 +297,24 @@ struct ScreenshotToolView: View {
                     }
                 }
             }
+        }
+    }
+    
+    private func bringSelectionToFront() {
+        let selectedId = toolState.selectedFrames.first ?? toolState.selectedTargets.first?.id
+        guard let id = selectedId else { return }
+        
+        if let parent = toolState.findParent(of: id, in: tool.frames) {
+            parent.bringToFront(id)
+        }
+    }
+    
+    private func sendSelectionToBack() {
+        let selectedId = toolState.selectedFrames.first ?? toolState.selectedTargets.first?.id
+        guard let id = selectedId else { return }
+        
+        if let parent = toolState.findParent(of: id, in: tool.frames) {
+            parent.sendToBack(id)
         }
     }
     

@@ -60,4 +60,51 @@ class ScreenshotToolState {
     func isSelected(frameId: UUID, language: String) -> Bool {
         selectedFrames.contains(frameId)
     }
+    
+    // MARK: - Hierarchy Management
+    
+    func findParent(of childId: UUID, in frames: [FrameData]) -> FrameData? {
+        for frame in frames {
+            if frame.allChildren.contains(where: { $0.id == childId }) {
+                return frame
+            }
+            if let result = findParent(of: childId, in: frame.subFrames) {
+                return result
+            }
+        }
+        return nil
+    }
+    
+    func move(childId: UUID, to newParent: FrameData) {
+        guard let project = project else { return }
+        // Find existing parent
+        let allTopLevel = project.screenshotTools.flatMap { $0.frames }
+        guard let oldParent = findParent(of: childId, in: allTopLevel) else { return }
+        
+        // Find the item
+        let member = oldParent.allChildren.first(where: { $0.id == childId })
+        
+        guard let member = member else { return }
+        
+        // Remove from old parent
+        switch member {
+        case .frame(let sf):
+            oldParent.subFrames.removeAll { $0.internalId == childId }
+            newParent.subFrames.append(sf)
+            sf.parentFrame = newParent
+        case .element(let element):
+            if let el = element as? TextCanvasElement {
+                oldParent.textElements.removeAll { $0.internalId == childId }
+                newParent.textElements.append(el)
+                el.frameData = newParent
+            } else if let el = element as? ImageCanvasElement {
+                oldParent.imageElements.removeAll { $0.internalId == childId }
+                newParent.imageElements.append(el)
+                el.frameData = newParent
+            }
+        }
+        
+        oldParent.normalizeZIndices()
+        newParent.normalizeZIndices()
+    }
 }

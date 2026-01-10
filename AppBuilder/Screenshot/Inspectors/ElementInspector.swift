@@ -129,7 +129,8 @@ struct ElementInspector: View {
             set: { val in
                 for t in toolState.selectedTargets {
                     let elem = t.element
-                    if let img = elem as? ImageCanvasElement, img.isRatioLocked, let ratio = img.imageAspectRatio, ratio > 0 {
+                    if let img = elem as? ImageCanvasElement, img.isRatioLocked, 
+                       let ratio = img.currentAspectRatio(language: project.selectedLanguage, baseLanguage: project.baseLanguage), ratio > 0 {
                         img.width = val
                         img.height = val / ratio
                     } else {
@@ -147,7 +148,8 @@ struct ElementInspector: View {
             set: { val in
                 for t in toolState.selectedTargets {
                     let elem = t.element
-                    if let img = elem as? ImageCanvasElement, img.isRatioLocked, let ratio = img.imageAspectRatio, ratio > 0 {
+                    if let img = elem as? ImageCanvasElement, img.isRatioLocked, 
+                       let ratio = img.currentAspectRatio(language: project.selectedLanguage, baseLanguage: project.baseLanguage), ratio > 0 {
                         img.height = val
                         img.width = val * ratio
                     } else {
@@ -182,16 +184,15 @@ struct ElementInspector: View {
             
             if let data = try? Data(contentsOf: url), let image = NSImage(data: data) {
                 let lang = project.selectedLanguage
+                let newRatio = image.size.height > 0 ? image.size.width / image.size.height : 1.0
+                
                 for t in toolState.selectedTargets {
                     if let img = t.element as? ImageCanvasElement {
-                        for targetLang in t.languages {
-                            img.localizedImageData[targetLang] = data
-                        }
-                        let width = image.size.width
-                        let height = image.size.height
-                        img.imageAspectRatio = height > 0 ? width / height : 1.0
-                        img.width = width / 2
-                        img.height = (height > 0 ? (img.width / (width / height)) : height)
+                        img.localizedImageData[lang] = data
+                        img.localizedImageAspectRatios[lang] = newRatio
+                        
+                        // Proportional resizing: maintain current width but update height for new ratio
+                        img.height = (newRatio > 0 ? (img.width / newRatio) : img.height)
                         img.storedWidth = img.width
                         img.storedHeight = img.height
                         img.desc = url.lastPathComponent
@@ -223,12 +224,13 @@ struct ElementInspector: View {
     private func generateAIImage() {
         let symbols = ["sun.max.fill", "moon.stars.fill", "cloud.rain.fill", "bolt.fill", "leaf.fill"]
         let symbol = symbols.randomElement()
+        let lang = project.selectedLanguage
         for t in toolState.selectedTargets {
             if let img = t.element as? ImageCanvasElement {
-                img.imageAssetPath = symbol
-                img.desc = "AI Generated"
-                img.imageData = nil
-                img.imageAspectRatio = nil
+                img.localizedImageAssetPaths[lang] = symbol
+                img.localizedImageData[lang] = nil
+                img.localizedImageAspectRatios[lang] = nil
+                img.desc = "AI Generated (\(lang.uppercased()))"
             }
         }
     }

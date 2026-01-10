@@ -18,22 +18,23 @@ struct FrameView: View {
     
     var isTopLevel: Bool = true
     var zoomScaleOverride: Double? = nil
+    var isExporting: Bool = false
     
     private var effectiveZoomScale: Double {
         zoomScaleOverride ?? toolState.zoomScale
     }
     
-    @State private var gestureScale: CGFloat = 1.0
-    
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(frame.name)
-                .font(.caption)
-                .padding(.horizontal, 6)
-                .background(toolState.isSelected(frameId: frame.internalId, language: language) ? Color.blue : Color.gray.opacity(0.5))
-                .cornerRadius(4)
-                .foregroundColor(.white)
-                .scaleEffect(1.0)
+            if !isExporting {
+                Text(frame.name)
+                    .font(.caption)
+                    .padding(.horizontal, 6)
+                    .background(toolState.isSelected(frameId: frame.internalId, language: language) ? Color.blue : Color.gray.opacity(0.5))
+                    .cornerRadius(4)
+                    .foregroundColor(.white)
+                    .scaleEffect(1.0)
+            }
             
             ZStack(alignment: .topLeading) {
                 // Background
@@ -79,9 +80,9 @@ struct FrameView: View {
                        height: frame.height == 0 ? nil : frame.height)
             }
             .if(isTopLevel) { 
-                $0.scaleEffect(effectiveZoomScale * gestureScale, anchor: .topLeading)
-                  .frame(width: frame.width == 0 ? nil : frame.width * (effectiveZoomScale * gestureScale),
-                         height: frame.height == 0 ? nil : frame.height * (effectiveZoomScale * gestureScale),
+                $0.scaleEffect(effectiveZoomScale, anchor: .topLeading)
+                  .frame(width: frame.width == 0 ? nil : frame.width * effectiveZoomScale,
+                         height: frame.height == 0 ? nil : frame.height * effectiveZoomScale,
                          alignment: .topLeading)
             }
             .if(frame.clipsToBounds) { $0.clipShape(RoundedRectangle(cornerRadius: frame.cornerRadius)) }
@@ -92,16 +93,6 @@ struct FrameView: View {
             .onTapGesture(count: 1) {
                 toolState.selectFrame(frame.internalId, language: language, isGlobal: false)
             }
-            .gesture(
-                MagnificationGesture()
-                    .onChanged { value in
-                        gestureScale = value
-                    }
-                    .onEnded { value in
-                        toolState.zoomScale *= value
-                        gestureScale = 1.0
-                    }
-            )
             .gesture(
                 DragGesture()
                     .onChanged { value in
@@ -114,15 +105,17 @@ struct FrameView: View {
     
     @ViewBuilder
     private var contentLayers: some View {
-        ForEach(frame.subFrames) { subFrame in
-            FrameView(frame: subFrame, language: language, isTopLevel: false)
-                .offset(x: frame.layoutType == LayoutType.freeFlow.rawValue ? subFrame.x : 0,
-                        y: frame.layoutType == LayoutType.freeFlow.rawValue ? subFrame.y : 0)
-        }
-        ForEach(frame.allElements, id: \.internalId) { element in
-            CanvasElementView(element: element, language: language, canDrag: frame.layoutType == LayoutType.freeFlow.rawValue)
-                .offset(x: frame.layoutType == LayoutType.freeFlow.rawValue ? element.x : 0,
-                        y: frame.layoutType == LayoutType.freeFlow.rawValue ? element.y : 0)
+        ForEach(frame.allChildren) { member in
+            switch member {
+            case .frame(let subFrame):
+                FrameView(frame: subFrame, language: language, isTopLevel: false, isExporting: isExporting)
+                    .offset(x: frame.layoutType == LayoutType.freeFlow.rawValue ? subFrame.x : 0,
+                            y: frame.layoutType == LayoutType.freeFlow.rawValue ? subFrame.y : 0)
+            case .element(let element):
+                CanvasElementView(element: element, language: language, canDrag: frame.layoutType == LayoutType.freeFlow.rawValue, isExporting: isExporting)
+                    .offset(x: frame.layoutType == LayoutType.freeFlow.rawValue ? element.x : 0,
+                            y: frame.layoutType == LayoutType.freeFlow.rawValue ? element.y : 0)
+            }
         }
     }
     

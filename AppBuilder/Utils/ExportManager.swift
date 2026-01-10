@@ -11,8 +11,9 @@ import AppKit
 
 struct ExportManager {
     static func exportToPNG(view: some View, frame: CGRect, completion: @escaping (Data?) -> Void) {
-        let renderer = ImageRenderer(content: view)
-        renderer.scale = 2.0 // High resolution
+        var renderer = ImageRenderer(content: view)
+        renderer.scale = 3.0 // High resolution (@3x)
+        renderer.proposedSize = .init(width: frame.width, height: frame.height)
         
         if let nsImage = renderer.nsImage {
             if let tiffData = nsImage.tiffRepresentation,

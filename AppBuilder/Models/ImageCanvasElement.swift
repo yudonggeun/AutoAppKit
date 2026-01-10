@@ -23,7 +23,8 @@ final class ImageCanvasElement: CanvasElementProtocol {
     var imageData: Data?
     var localizedImageAssetPaths: [String: String] = [:]
     var localizedImageData: [String: Data] = [:]
-    var imageAspectRatio: Double?
+    var localizedImageAspectRatios: [String: Double] = [:]
+    var imageAspectRatio: Double? // For backwards compatibility or global fallbacks
     var isRatioLocked: Bool = true
     var cornerRadius: Double = 0
     
@@ -63,5 +64,9 @@ extension ImageCanvasElement {
                     .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
             )
         }
+    }
+    
+    func currentAspectRatio(language: String, baseLanguage: String) -> Double? {
+        localizedImageAspectRatios[language] ?? localizedImageAspectRatios[baseLanguage] ?? imageAspectRatio
     }
 }

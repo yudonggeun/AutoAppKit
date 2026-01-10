@@ -47,9 +47,7 @@ struct ImageElementInspector: View {
                             set: { val in
                                 for t in targets {
                                     if let imgElem = t.element as? ImageCanvasElement {
-                                        for targetLang in t.languages {
-                                            imgElem.localizedImageAssetPaths[targetLang] = val
-                                        }
+                                        imgElem.localizedImageAssetPaths[lang] = val
                                     }
                                 }
                             }

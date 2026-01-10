@@ -16,24 +16,27 @@ struct CanvasElementView: View {
     @Environment(ScreenshotToolState.self) private var toolState
     
     var canDrag: Bool = true
+    var isExporting: Bool = false
     
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(element.desc ?? (element.type == ElementType.text.rawValue ? "Text" : "Image"))
-                .font(.system(size: 8, weight: .bold))
-                .padding(.horizontal, 4)
-                .padding(.vertical, 1)
-                .background(toolState.isSelected(elementId: element.internalId, language: language) ? Color.blue : Color.gray.opacity(0.5))
-                .cornerRadius(2)
-                .foregroundColor(.white)
-                .offset(y: -4)
+            if !isExporting {
+                Text(element.desc ?? (element.type == ElementType.text.rawValue ? "Text" : "Image"))
+                    .font(.system(size: 8, weight: .bold))
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1)
+                    .background(toolState.isSelected(elementId: element.internalId, language: language) ? Color.blue : Color.gray.opacity(0.5))
+                    .cornerRadius(2)
+                    .foregroundColor(.white)
+                    .offset(y: -4)
+            }
             
             Group {
                 element.render(language: language, baseLanguage: project.baseLanguage)
             }
             .frame(width: element.width == 0 ? nil : element.width, 
                    height: element.height == 0 ? nil : element.height)
-            .border(toolState.isSelected(elementId: element.internalId, language: language) ? Color.blue : Color.clear, width: 2)
+            .border((!isExporting && toolState.isSelected(elementId: element.internalId, language: language)) ? Color.blue : Color.clear, width: 2)
         }
         .contentShape(Rectangle())
         .onTapGesture(count: 2) {
